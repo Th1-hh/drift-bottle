@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+*.pyo
+guestbook.db
+*.db
+.env
+.venv/

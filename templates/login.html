@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>登录 - 漂流瓶海岸</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            min-height: 100vh;
+            display: flex; align-items: center; justify-content: center;
+            background: linear-gradient(145deg, #0a1e3a 0%, #0d3b5e 40%, #052e4a 100%);
+            font-family: "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+            color: #eaf3fa;
+        }
+        /* 背景图层 */
+        .bg-fixed {
+            position: fixed; inset: 0; z-index: -2;
+            background: url("/static/img/bg0.jpg") center/cover no-repeat;
+            opacity: 0.18; filter: blur(2px);
+        }
+        .card {
+            width: 380px; max-width: 92vw;
+            background: rgba(13, 40, 70, 0.62);
+            backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+            border: 1px solid rgba(160, 200, 230, 0.22);
+            border-radius: 18px;
+            padding: 36px 32px 30px;
+            box-shadow: 0 8px 30px rgba(0, 0, 0, 0.35);
+        }
+        .card h1 { font-size: 22px; text-align: center; margin-bottom: 6px; }
+        .card .sub { text-align: center; font-size: 13px; color: #8fb4cc; margin-bottom: 26px; }
+        .form-group { margin-bottom: 18px; }
+        .form-group label { display: block; font-size: 13px; color: #a8c8e0; margin-bottom: 6px; }
+        .form-group input {
+            width: 100%; padding: 10px 14px;
+            border-radius: 10px;
+            border: 1px solid rgba(160, 200, 230, 0.25);
+            background: rgba(255, 255, 255, 0.06);
+            color: #eaf3fa; font-size: 15px;
+            outline: none; transition: border-color 0.15s;
+        }
+        .form-group input:focus { border-color: #5fb5d8; }
+        .form-group input::placeholder { color: rgba(255,255,255,0.3); }
+        .btn-primary {
+            width: 100%; padding: 12px 0; border: none; border-radius: 999px;
+            background: linear-gradient(135deg, #3a90c0, #5fb5d8);
+            color: #fff; font-size: 16px; font-weight: 600;
+            cursor: pointer; transition: filter 0.15s, transform 0.1s;
+        }
+        .btn-primary:hover { filter: brightness(1.08); }
+        .btn-primary:active { transform: scale(0.98); }
+        .link-bar { text-align: center; margin-top: 18px; font-size: 13px; color: #8fb4cc; }
+        .link-bar a { color: #5fb5d8; text-decoration: none; }
+        .link-bar a:hover { text-decoration: underline; }
+        .flash { padding: 10px 14px; border-radius: 10px; margin-bottom: 16px; font-size: 13px; }
+        .flash.error { background: rgba(255, 80, 80, 0.15); border: 1px solid rgba(255,80,80,0.3); color: #ffb0b0; }
+        .flash.success { background: rgba(80, 200, 160, 0.15); border: 1px solid rgba(80,200,160,0.3); color: #b4ecd6; }
+    </style>
+</head>
+<body>
+    <div class="bg-fixed"></div>
+    <div class="card">
+        <h1>🔐 登录</h1>
+        <p class="sub">登录后才能投递漂流瓶</p>
+        {% with msgs = get_flashed_messages(with_categories=true) %}
+          {% if msgs %}
+            {% for cat, msg in msgs %}
+              <div class="flash {{ cat }}">{{ msg }}</div>
+            {% endfor %}
+          {% endif %}
+        {% endwith %}
+        <form method="POST">
+            <div class="form-group">
+                <label>账号</label>
+                <input type="text" name="username" placeholder="3-20 位英文/数字" required autofocus>
+            </div>
+            <div class="form-group">
+                <label>密码</label>
+                <input type="password" name="password" placeholder="6-64 位" required>
+            </div>
+            <button class="btn-primary" type="submit">登 录</button>
+        </form>
+        <div class="link-bar">
+            还没有账号？<a href="{{ url_for('register') }}">去注册</a>
+        </div>
+    </div>
+</body>
+</html>

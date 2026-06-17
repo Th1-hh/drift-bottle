@@ -1,0 +1,816 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>漂流瓶海岸</title>
+    <style>
+        /* ===== 全局 ===== */
+        * { box-sizing: border-box; margin:0; padding:0; }
+        html { scroll-behavior: smooth; }
+        body {
+            font-family: "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+            color: #eaf3fa;
+            min-height: 100vh;
+            background: #0d3b5e;
+            overflow-x: hidden;
+        }
+
+        /* ===== 背景图层（双缓冲交叉淡入淡出 + Ken Burns 缓慢放大） ===== */
+        .bg-viewport {
+            position: fixed; top:0; left:0;
+            width: 100%; height: 100%;
+            z-index: -3;
+            overflow: hidden;
+            background-color: #0d3b5e;
+        }
+        .bg-layer {
+            position: absolute; top:0; left:0;
+            width: 100%; height: 100%;
+            background-size: cover; background-position: center; background-repeat: no-repeat;
+            transform: scale(1);
+            transform-origin: center center;
+            transition: opacity 1.5s ease-in-out;
+        }
+        .bg-layer.active { opacity: 1; animation: bgZoom 10s linear forwards; }
+        .bg-layer.inactive { opacity: 0; transform: scale(1.2); }
+        @keyframes bgZoom { from { transform: scale(1); } to { transform: scale(1.2); } }
+
+        /* ===== 海面渐变底色（背景图加载失败时） ===== */
+        .sea-gradient {
+            position: fixed; bottom: 0; left: 0;
+            width: 100%; height: 55%;
+            background: linear-gradient(180deg, #0d3b5e 0%, #0a1e3a 40%, #0a1024 100%);
+            z-index: -2;
+            pointer-events: none;
+        }
+
+        /* ===== 标题区 ===== */
+        .header {
+            text-align: center; padding: 48px 16px 18px; position: relative; z-index: 1;
+        }
+        .bottle-icon { font-size: 40px; margin-bottom: 6px; }
+        .header h1 { font-size: 28px; color: #eaf3fa; letter-spacing: 2px; }
+        .header p { font-size: 14px; color: #8fb4cc; margin-top: 6px; }
+
+        /* ===== 顶部登录态条 ===== */
+        .user-bar {
+            display: flex; align-items: center; justify-content: space-between;
+            gap: 10px; padding: 10px 16px; margin: 0 auto 18px; max-width: 520px;
+            background: rgba(13, 40, 70, 0.55);
+            backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+            border: 1px solid rgba(160, 200, 230, 0.2);
+            border-radius: 14px; color: #cfe6f4; font-size: 14px;
+        }
+        .user-bar.guest { justify-content: center; }
+        .user-bar-info { display: flex; align-items: center; gap: 8px; min-width: 0; }
+        .user-bar-avatar {
+            display: inline-flex; align-items: center; justify-content: center;
+            width: 30px; height: 30px; border-radius: 50%;
+            background: linear-gradient(135deg, #3a90c0, #5fb5d8);
+            color: #fff; font-size: 14px; font-weight: 600; flex-shrink: 0;
+        }
+        .user-bar-name { color: #eaf3fa; font-weight: 500; }
+        .user-bar-username { color: #8fb4cc; font-size: 12px; }
+        .user-bar-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+        .user-bar-btn {
+            display: inline-flex; align-items: center;
+            padding: 6px 14px; border-radius: 999px; font-size: 13px;
+            text-decoration: none; border: 1px solid rgba(160,200,230,0.3);
+            background: rgba(255,255,255,0.05); color: #cfe6f4;
+            transition: background 0.15s, transform 0.1s;
+            cursor: pointer; font-family: inherit;
+        }
+        .user-bar-btn:hover { background: rgba(255,255,255,0.12); }
+        .user-bar-btn:active { transform: scale(0.97); }
+        .user-bar-btn.primary {
+            background: linear-gradient(135deg, #3a90c0, #5fb5d8);
+            border-color: transparent; color: #fff; font-weight: 500;
+        }
+        .user-bar-btn.primary:hover { filter: brightness(1.08); }
+
+        /* ===== 容器 ===== */
+        .container { max-width: 520px; margin: 0 auto; padding: 0 14px 60px; position: relative; z-index: 1; }
+
+        /* ===== 卡片 ===== */
+        .form-card, .letter-card, .thread-card {
+            background: rgba(13, 40, 70, 0.55);
+            backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(160, 200, 230, 0.18);
+            border-radius: 16px; padding: 24px 20px; margin-bottom: 20px;
+        }
+        .form-card h2, .letter-card h3 { font-size: 17px; color: #cfe6f4; margin-bottom: 16px; }
+
+        /* ===== 表单 ===== */
+        .form-group { margin-bottom: 16px; }
+        .form-group label { display: block; font-size: 13px; color: #a8c8e0; margin-bottom: 6px; }
+        .form-group input, .form-group textarea, .form-group select {
+            width: 100%; padding: 10px 14px; border-radius: 10px;
+            border: 1px solid rgba(160,200,230,0.25);
+            background: rgba(255,255,255,0.06);
+            color: #eaf3fa; font-size: 15px;
+            outline: none; transition: border-color 0.15s;
+            font-family: inherit;
+        }
+        .form-group input:focus, .form-group textarea:focus, .form-group select:focus {
+            border-color: #5fb5d8;
+        }
+        .form-group input::placeholder, .form-group textarea::placeholder {
+            color: rgba(255,255,255,0.3);
+        }
+        .form-group textarea { resize: vertical; min-height: 100px; }
+        .form-group select { cursor: pointer; }
+        .form-group select option { background: #0d3b5e; color: #eaf3fa; }
+
+        .location-selectors { display: flex; gap: 10px; }
+        .location-selectors select { flex: 1; }
+        .location-preview { margin-top: 6px; font-size: 12px; color: rgba(255,255,255,0.4); }
+        .location-preview.has-value { color: #48c9b0; }
+
+        .char-count { text-align: right; font-size: 12px; color: rgba(255,255,255,0.35); margin-top: 4px; }
+
+        .submit-btn {
+            width: 100%; padding: 12px 0; border: none; border-radius: 999px;
+            background: linear-gradient(135deg, #3a90c0, #5fb5d8);
+            color: #fff; font-size: 16px; font-weight: 600;
+            cursor: pointer; transition: filter 0.15s, transform 0.1s, box-shadow 0.2s;
+            box-shadow: 0 4px 14px rgba(63, 140, 180, 0.35);
+        }
+        .submit-btn:hover { filter: brightness(1.08); }
+        .submit-btn:active { transform: scale(0.98); }
+
+        /* ===== 未登录引导卡 ===== */
+        .need-login-card {
+            padding: 18px 20px;
+            background: rgba(255,200,100,0.08);
+            border: 1px dashed rgba(255,200,100,0.35);
+            border-radius: 12px; text-align: center; color: #f5d9a8;
+        }
+        .need-login-emoji { font-size: 28px; margin-bottom: 6px; }
+        .need-login-text { font-size: 14px; margin-bottom: 12px; }
+        .need-login-btns { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+        .need-login-btns a {
+            display: inline-block; padding: 8px 22px; border-radius: 999px;
+            text-decoration: none; font-size: 14px;
+            transition: transform 0.1s, box-shadow 0.2s;
+        }
+        .need-login-btns a.primary {
+            background: linear-gradient(135deg, #3a90c0, #5fb5d8);
+            color: #fff; box-shadow: 0 4px 14px rgba(63,140,180,0.35);
+        }
+        .need-login-btns a.ghost {
+            border: 1px solid rgba(160,200,230,0.4); color: #cfe6f4;
+        }
+        .need-login-btns a:hover { transform: translateY(-1px); }
+
+        /* ===== 已登录署名条 ===== */
+        .signed-as {
+            display: flex; align-items: center; gap: 8px;
+            padding: 12px 14px;
+            background: rgba(80,200,160,0.10);
+            border: 1px solid rgba(80,200,160,0.3);
+            border-radius: 10px; color: #b4ecd6; font-size: 13px;
+        }
+        .sig-name { color: #fff; font-weight: 600; font-size: 15px; }
+
+        /* ===== 错误提示 ===== */
+        .error-msg {
+            padding: 10px 14px; border-radius: 10px; margin-bottom: 14px;
+            background: rgba(255,80,80,0.15); border: 1px solid rgba(255,80,80,0.3);
+            color: #ffb0b0; font-size: 13px; display: none;
+        }
+        .error-msg.show { display: block; }
+
+        /* ===== 漂流瓶展示卡 ===== */
+        .letter-card { position: relative; }
+        .letter-meta { font-size: 12px; color: #8fb4cc; margin-bottom: 10px; line-height: 1.5; }
+        .letter-meta span { color: #cfe6f4; }
+        .letter-body { font-size: 15px; line-height: 1.7; color: #eaf3fa; white-space: pre-wrap; word-break: break-word; }
+        .letter-actions { display: flex; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
+        .letter-btn {
+            padding: 6px 14px; border-radius: 999px; font-size: 13px;
+            border: 1px solid rgba(160,200,230,0.3); background: rgba(255,255,255,0.05);
+            color: #cfe6f4; cursor: pointer; transition: background 0.15s, transform 0.1s;
+            font-family: inherit;
+        }
+        .letter-btn:hover { background: rgba(255,255,255,0.12); }
+        .letter-btn:active { transform: scale(0.97); }
+        .letter-btn.danger { border-color: rgba(255,100,100,0.4); color: #ff9a9a; }
+        .letter-btn.danger:hover { background: rgba(255,100,100,0.12); }
+        .letter-btn.primary { background: linear-gradient(135deg, #3a90c0, #5fb5d8); border-color: transparent; color: #fff; }
+        .letter-btn.primary:hover { filter: brightness(1.05); }
+
+        /* ===== 入水动画 ===== */
+        .throw-stage {
+            position: fixed; inset: 0; z-index: 9999;
+            pointer-events: none; overflow: hidden;
+        }
+        .throw-bottle {
+            position: absolute; font-size: 36px;
+            filter: drop-shadow(0 4px 8px rgba(0,0,0,0.4));
+        }
+        .throw-ripple {
+            position: absolute; border-radius: 50%;
+            border: 2px solid rgba(160,230,255,0.6);
+            animation: rippleOut 1.2s ease-out forwards;
+        }
+        @keyframes rippleOut { from { transform: scale(0); opacity: 0.8; } to { transform: scale(3); opacity: 0; } }
+        .throw-splash {
+            position: absolute; width: 8px; height: 8px; border-radius: 50%;
+            background: rgba(180,230,255,0.8);
+            animation: splashUp 0.7s ease-out forwards;
+        }
+        @keyframes splashUp { 0%{transform:translate(0,0) scale(1);opacity:1} 100%{transform:translate(var(--sx),var(--sy)) scale(0.3);opacity:0} }
+        .throw-toast {
+            position: absolute; left: 50%; transform: translateX(-50%);
+            background: rgba(13,40,70,0.75); backdrop-filter: blur(8px);
+            border: 1px solid rgba(160,200,230,0.25); border-radius: 10px;
+            padding: 8px 18px; font-size: 14px; color: #cfe6f4;
+            animation: toastIn 0.4s ease-out forwards, toastOut 0.5s 1.8s ease-in forwards;
+        }
+        @keyframes toastIn { from { opacity:0; transform: translateX(-50%) translateY(10px); } to { opacity:1; transform: translateX(-50%) translateY(0); } }
+        @keyframes toastOut { from { opacity:1; } to { opacity:0; transform: translateX(-50%) translateY(-10px); } }
+
+        /* ===== 按钮行 ===== */
+        .btn-row { display: flex; gap: 10px; margin-top: 16px; flex-wrap: wrap; }
+        .btn-row .submit-btn { flex: 1; min-width: 140px; }
+
+        /* ===== 海边环境音控制 ===== */
+        .audio-toggle {
+            position: fixed; bottom: 18px; right: 18px; z-index: 100;
+            width: 42px; height: 42px; border-radius: 50%;
+            background: rgba(13,40,70,0.7); backdrop-filter: blur(8px);
+            border: 1px solid rgba(160,200,230,0.25);
+            display: flex; align-items: center; justify-content: center;
+            font-size: 18px; cursor: pointer; color: #cfe6f4;
+            transition: background 0.15s, transform 0.1s;
+        }
+        .audio-toggle:hover { background: rgba(13,40,70,0.9); }
+        .audio-toggle:active { transform: scale(0.93); }
+        .audio-toggle.muted { opacity: 0.5; }
+
+        /* ===== 响应式 ===== */
+        @media (max-width: 480px) {
+            .container { padding: 0 10px 40px; }
+            .form-card, .letter-card { padding: 18px 14px; }
+            .header h1 { font-size: 22px; }
+        }
+    </style>
+</head>
+<body>
+    <!-- 背景层 -->
+    <div class="bg-viewport">
+        <div class="bg-layer active" id="bgLayer1"></div>
+        <div class="bg-layer inactive" id="bgLayer2"></div>
+    </div>
+    <div class="sea-gradient"></div>
+
+    <div class="container">
+        <!-- 标题 -->
+        <div class="header">
+            <div class="bottle-icon">🍾</div>
+            <h1>漂流瓶海岸</h1>
+            <p>把心事写进瓶子，投向大海，等待有缘人拾起</p>
+        </div>
+
+        <!-- 登录态条 -->
+        <div class="user-bar {% if not is_logged_in %}guest{% endif %}">
+            {% if is_logged_in %}
+                <div class="user-bar-info">
+                    <span class="user-bar-avatar">{{ current_user.nickname[:1] | upper }}</span>
+                    <span><span class="user-bar-name">{{ current_user.nickname }}</span> <span class="user-bar-username">@{{ current_user.username }}</span></span>
+                </div>
+                <div class="user-bar-actions">
+                    <a href="{{ url_for('logout') }}" class="user-bar-btn">退出登录</a>
+                </div>
+            {% else %}
+                <div class="user-bar-actions">
+                    <a href="{{ url_for('login') }}" class="user-bar-btn">🔐 登录</a>
+                    <a href="{{ url_for('register') }}" class="user-bar-btn primary">注册</a>
+                </div>
+            {% endif %}
+        </div>
+
+        <!-- 投递卡片 -->
+        <div class="form-card" id="postCard">
+            <h2>✍️ 投递漂流瓶</h2>
+            <div id="errorBox" class="error-msg"></div>
+            <form id="messageForm">
+                {% if is_logged_in %}
+                    <div class="form-group">
+                        <label>你的名字</label>
+                        <div class="signed-as">
+                            <span>署名：</span><span class="sig-name" id="signedAsName">{{ current_user.nickname }}</span>
+                        </div>
+                    </div>
+                {% else %}
+                    <div class="form-group">
+                        <label>你的名字</label>
+                        <div class="need-login-card">
+                            <div class="need-login-emoji">🔒</div>
+                            <div class="need-login-text">登录后即可留下署名、投递漂流瓶</div>
+                            <div class="need-login-btns">
+                                <a href="{{ url_for('login', next=url_for('index')) }}" class="primary">去登录</a>
+                                <a href="{{ url_for('register') }}" class="ghost">注册账号</a>
+                            </div>
+                        </div>
+                    </div>
+                {% endif %}
+
+                <div class="form-group">
+                    <label>联系方式</label>
+                    <input type="text" id="contactInput" placeholder='留下你的联系方式（可以填"无"）' maxlength="50" required>
+                </div>
+
+                <div class="form-group">
+                    <label>您来自哪里<span style="font-size:11px;color:rgba(255,255,255,0.45);margin-left:6px;">（选填）</span></label>
+                    <div class="location-selectors">
+                        <select id="provinceSelect"><option value="">请选择省/直辖市</option></select>
+                        <select id="citySelect" disabled><option value="">请选择城市</option></select>
+                    </div>
+                    <div class="location-preview" id="locationPreview">（不选则不显示地区）</div>
+                </div>
+
+                <div class="form-group">
+                    <label>瓶中信</label>
+                    <textarea id="messageInput" placeholder="写下你想说的话，封入瓶中..." maxlength="500" required></textarea>
+                    <div class="char-count"><span id="charCount">0</span>/500</div>
+                </div>
+
+                <button type="submit" class="submit-btn" {% if not is_logged_in %}disabled style="opacity:0.55;cursor:not-allowed;"{% endif %}>
+                    {% if is_logged_in %}投 入 大 海 🌊{% else %}🔒 登录后即可投递{% endif %}
+                </button>
+            </form>
+        </div>
+
+        <!-- 捡起卡片 -->
+        <div class="form-card" id="pickCard">
+            <h2>🏖️ 捡起漂流瓶</h2>
+            <p style="font-size:12px;color:#8fb4cc;margin-bottom:10px;">从大海里随机拾取别人投下的瓶子（不会拾到自己的）</p>
+            <div class="location-selectors" style="margin-bottom:14px;">
+                <select id="pickProvinceSelect"><option value="">全世界（不限地区）</option></select>
+                <select id="pickCitySelect" disabled><option value="">不限城市</option></select>
+            </div>
+            <div class="btn-row">
+                <button class="submit-btn" onclick="pickBottle()" style="flex:1;">🍾 捡起（指定地区）</button>
+                <button class="submit-btn" onclick="pickBottleGlobal()" style="flex:1;background:linear-gradient(135deg,#1a6b5e,#0d3b5e);">🌍 全世界随机</button>
+            </div>
+        </div>
+
+        <!-- 漂流瓶展示区 -->
+        <div id="letterArea"></div>
+
+        <!-- 我的漂流瓶（已登录专属） -->
+        {% if is_logged_in %}
+        <div class="form-card" id="myBottlesCard">
+            <h2>📜 我投过的漂流瓶</h2>
+            <p style="font-size:12px;color:#8fb4cc;margin-bottom:12px;">这里只显示当前账号自己投出的瓶子，无需再填昵称或联系方式确认身份</p>
+            <button class="submit-btn" onclick="loadMyBottles()">🔍 查看我投过的</button>
+        </div>
+        {% endif %}
+    </div>
+
+    <!-- 入水动画舞台 -->
+    <div class="throw-stage" id="throwStage" aria-hidden="true"></div>
+
+    <!-- 音频控制按钮 -->
+    <div class="audio-toggle muted" id="audioToggle" title="海边环境音">🔇</div>
+
+    <!-- 音频面板（隐藏） -->
+    <div id="audioPanel" style="display:none; position:fixed; bottom:68px; right:18px; z-index:101;
+        background:rgba(13,40,70,0.85); backdrop-filter:blur(10px); border:1px solid rgba(160,200,230,0.25);
+        border-radius:14px; padding:16px; width:220px; color:#cfe6f4; font-size:13px;">
+        <div style="margin-bottom:10px; font-weight:600;">🌊 海边环境音</div>
+        <label style="display:flex;align-items:center;gap:8px;margin-bottom:8px;cursor:pointer;">
+            <input type="checkbox" id="audioWind" checked> 海风
+        </label>
+        <label style="display:flex;align-items:center;gap:8px;margin-bottom:8px;cursor:pointer;">
+            <input type="checkbox" id="audioWaves" checked> 海浪
+        </label>
+        <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
+            <input type="checkbox" id="audioSeagull" checked> 海鸥
+        </label>
+    </div>
+
+    <script>
+    // ===== 配置 =====
+    const BGI_COUNT = 18;                 // 背景图数量（替换用 bg0.jpg ~ bg17.jpg）
+    const BG_SWITCH_MS = 10000;           // 背景图切换周期
+    const IS_LOGGED_IN = {{ 'true' if is_logged_in else 'false' }};
+    window.CURRENT_NICKNAME = {{ (current_user.nickname | tojson) if current_user else '""' }};
+
+    // ===== 省/市数据（内联，避免额外请求）=====
+    let CN_REGIONS = {};
+    fetch("/static/data/cn-regions.json").then(r=>r.json()).then(d=>{ CN_REGIONS=d; initProvinceSelectors(); });
+
+    // ===== 背景图轮换 + Ken Burns 放大 =====
+    let bgIdx = 0, bgTimer = null, currentLayer = 1;
+    function initBg() {
+        const l1 = document.getElementById("bgLayer1");
+        const l2 = document.getElementById("bgLayer2");
+        l1.style.backgroundImage = `url("/static/img/bg0.jpg")`;
+        l1.className = "bg-layer active";
+        l2.className = "bg-layer inactive";
+        currentLayer = 1;
+        bgTimer = setInterval(rotateBg, BG_SWITCH_MS);
+    }
+    function rotateBg() {
+        const next = (bgIdx + 1) % BGI_COUNT;
+        const curLayer = currentLayer === 1
+            ? document.getElementById("bgLayer1")
+            : document.getElementById("bgLayer2");
+        const nxtLayer = currentLayer === 1
+            ? document.getElementById("bgLayer2")
+            : document.getElementById("bgLayer1");
+        nxtLayer.style.backgroundImage = `url("/static/img/bg${next}.jpg")`;
+        // 重置动画：移除再添加 active 类
+        nxtLayer.className = "bg-layer";
+        void nxtLayer.offsetWidth;               // 强制 reflow
+        nxtLayer.className = "bg-layer active";
+        curLayer.className = "bg-layer inactive";
+        currentLayer = currentLayer === 1 ? 2 : 1;
+        bgIdx = next;
+    }
+
+    // ===== 省/市联动 =====
+    let selectedProvince = "", selectedCity = "";
+    let pickSelectedProvince = "", pickSelectedCity = "";
+
+    function initProvinceSelectors() {
+        const ps = document.getElementById("provinceSelect");
+        const pps = document.getElementById("pickProvinceSelect");
+        const opts = Object.keys(CN_REGIONS).map(p => `<option value="${p}">${p}</option>`).join("");
+        ps.innerHTML = '<option value="">请选择省/直辖市</option>' + opts;
+        pps.innerHTML = '<option value="">全世界（不限地区）</option>' + opts;
+        ps.onchange = () => { selectedProvince = ps.value; selectedCity=""; updateCityOptions("citySelect"); updateLocationPreview(); };
+        pps.onchange = () => { pickSelectedProvince = pps.value; pickSelectedCity=""; updateCityOptions("pickCitySelect", true); };
+        document.getElementById("citySelect").onchange = () => { selectedCity = document.getElementById("citySelect").value; updateLocationPreview(); };
+        document.getElementById("pickCitySelect").onchange = () => { pickSelectedCity = document.getElementById("pickCitySelect").value; };
+    }
+    function updateCityOptions(selId, isPick=false) {
+        const prov = isPick ? pickSelectedProvince : selectedProvince;
+        const sel = document.getElementById(selId);
+        if (!prov || !CN_REGIONS[prov]) { sel.disabled=true; sel.innerHTML='<option value="">请选择城市</option>'; return; }
+        sel.disabled = false;
+        sel.innerHTML = '<option value="">请选择城市</option>' +
+            CN_REGIONS[prov].map(c=>`<option value="${c}">${c}</option>`).join("");
+    }
+    function updateLocationPreview() {
+        const el = document.getElementById("locationPreview");
+        if (!selectedProvince) { el.textContent="（不选则不显示地区）"; el.className="location-preview"; return; }
+        const loc = selectedCity ? `${selectedProvince}-${selectedCity}` : selectedProvince;
+        el.textContent = `（将显示为：${loc}）`;
+        el.className = "location-preview has-value";
+    }
+    function getCurrentLocation() {
+        if (!selectedProvince) return "";
+        return selectedCity ? `${selectedProvince}-${selectedCity}` : selectedProvince;
+    }
+
+    // ===== 投递漂流瓶 =====
+    const messageForm = document.getElementById("messageForm");
+    const contactInput = document.getElementById("contactInput");
+    const messageInput = document.getElementById("messageInput");
+    const errorBox = document.getElementById("errorBox");
+
+    messageInput.addEventListener("input", () => {
+        document.getElementById("charCount").textContent = messageInput.value.length;
+    });
+    messageForm.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        errorBox.classList.remove("show");
+        if (!IS_LOGGED_IN) {
+            window.location.href = "/login?next=" + encodeURIComponent(window.location.pathname);
+            return;
+        }
+        const contact = contactInput.value.trim();
+        const location = getCurrentLocation();
+        const message = messageInput.value.trim();
+        if (!message) { showError("请填写瓶中信内容"); return; }
+        const fd = new FormData();
+        fd.append("contact", contact);
+        fd.append("location", location);
+        fd.append("message", message);
+        try {
+            const res = await fetch("/post", { method:"POST", body: fd });
+            const data = await res.json();
+            if (data.ok) {
+                messageInput.value=""; document.getElementById("charCount").textContent="0";
+                // 重置地区
+                document.getElementById("provinceSelect").value=""; selectedProvince="";
+                document.getElementById("citySelect").value=""; selectedCity="";
+                updateCityOptions("citySelect"); updateLocationPreview();
+                // 入水动画
+                playThrowAnimation(e.submitter || messageForm.querySelector(".submit-btn"));
+                const btn = messageForm.querySelector(".submit-btn");
+                const ot = btn.textContent;
+                btn.textContent="✅ 已投入大海！";
+                btn.style.background="linear-gradient(135deg,#48c9b0,#2eaa94)";
+                setTimeout(()=>{ btn.textContent=ot; btn.style.background=""; }, 2400);
+            } else {
+                if (data.need_login) { showError("登录已过期，请重新登录"); setTimeout(()=>window.location.href="/login", 800); return; }
+                showError(data.error || "投递失败，海浪太大了");
+            }
+        } catch(err) { showError("海浪太大了，请稍后重试"); }
+    });
+    function showError(msg) { errorBox.textContent=msg; errorBox.classList.add("show"); }
+
+    // ===== 入水动画 =====
+    function playThrowAnimation(originEl) {
+        const stage = document.getElementById("throwStage");
+        const rect = originEl ? originEl.getBoundingClientRect() : { left:innerWidth/2, top:innerHeight*0.6 };
+        const startX = (rect.left + rect.width/2) - 18;
+        const startY = (rect.top + rect.height/2) - 18;
+        // 瓶子
+        const bottle = document.createElement("div");
+        bottle.className = "throw-bottle";
+        bottle.textContent = "🍾";
+        bottle.style.left = startX + "px";
+        bottle.style.top = startY + "px";
+        bottle.style.transition = "all 0.9s cubic-bezier(.4,.0,.2,1)";
+        stage.appendChild(bottle);
+        requestAnimationFrame(()=>{
+            bottle.style.left = (innerWidth/2 - 18) + "px";
+            bottle.style.top = (innerHeight*0.18) + "px";
+        });
+        // 落入
+        setTimeout(()=>{
+            bottle.style.transition = "all 0.7s ease-in";
+            bottle.style.left = (innerWidth/2 - 18) + "px";
+            bottle.style.top = (innerHeight - 80) + "px";
+            bottle.style.opacity = "0.5";
+            bottle.style.fontSize = "24px";
+        }, 900);
+        // 涟漪
+        setTimeout(()=>{
+            [0,180,360].forEach(delay=>{
+                setTimeout(()=>{
+                    const rp = document.createElement("div");
+                    rp.className="throw-ripple";
+                    rp.style.left=(innerWidth/2-20)+"px"; rp.style.top=(innerHeight-90)+"px";
+                    rp.style.width="40px"; rp.style.height="40px";
+                    stage.appendChild(rp);
+                    setTimeout(()=>rp.remove(), 1200);
+                }, delay);
+            });
+        }, 1550);
+        // 水花
+        setTimeout(()=>{
+            for (let i=0;i<10;i++){
+                const sp = document.createElement("div");
+                sp.className="throw-splash";
+                sp.style.left=(innerWidth/2)+"px"; sp.style.top=(innerHeight-80)+"px";
+                const angle = (Math.PI*2*i)/10;
+                sp.style.setProperty("--sx", `${Math.cos(angle)*60}px`);
+                sp.style.setProperty("--sy", `${Math.sin(angle)*60-30}px`);
+                stage.appendChild(sp);
+                setTimeout(()=>sp.remove(), 700);
+            }
+        }, 1600);
+        // 提示
+        setTimeout(()=>{
+            const toast = document.createElement("div");
+            toast.className="throw-toast";
+            toast.textContent="🌊 噗通 —— 你的心事已经漂向大海";
+            toast.style.top=(innerHeight-140)+"px";
+            stage.appendChild(toast);
+            setTimeout(()=>toast.remove(), 2300);
+        }, 1650);
+        // 清理
+        setTimeout(()=>{ bottle.remove(); }, 2500);
+    }
+
+    // ===== 捡起漂流瓶 =====
+    async function pickBottle() {
+        let url = "/random";
+        if (pickSelectedProvince) {
+            const loc = pickSelectedCity ? `${pickSelectedProvince}-${pickSelectedCity}` : pickSelectedProvince;
+            url += "?location=" + encodeURIComponent(loc);
+        }
+        await fetchAndShowBottle(url);
+    }
+    async function pickBottleGlobal() {
+        await fetchAndShowBottle("/random");
+    }
+    async function fetchAndShowBottle(url) {
+        try {
+            const res = await fetch(url);
+            const data = await res.json();
+            if (!data.ok) { alert(data.error || "海面上一片寂静"); return; }
+            renderLetter(data.message);
+        } catch(err) { alert("海浪太大了，请稍后重试"); }
+    }
+    function renderLetter(msg) {
+        const area = document.getElementById("letterArea");
+        const edited = msg.edited_at ? ' <span style="color:rgba(255,255,255,0.3);font-size:11px;">（已编辑）</span>' : '';
+        const locStr = msg.location ? `<span>📍 ${msg.location}</span>` : '<span style="color:rgba(255,255,255,0.3);">📍 未知海岸</span>';
+        // 是否为当前账号投出的：name 字段用 session 内的 nickname 对比（防止伪造）
+        const isOwner = IS_LOGGED_IN && msg.name === (window.CURRENT_NICKNAME || "");
+        area.innerHTML = `
+            <div class="letter-card">
+                <h3>🏖️ 捡到的漂流瓶</h3>
+                <div class="letter-meta">
+                    <div>${locStr}</div>
+                    <div>📅 ${msg.created_at}${edited}</div>
+                </div>
+                <div class="letter-body">${escapeHtml(msg.message)}</div>
+                <div class="letter-actions">
+                    <button class="letter-btn" onclick="pickBottle()">🍾 再捡一个</button>
+                    ${isOwner ? `
+                        <button class="letter-btn" onclick="editLetter(${msg.id})">✏️ 编辑</button>
+                        <button class="letter-btn danger" onclick="deleteLetter(${msg.id})">🗑️ 删除</button>
+                    ` : ''}
+                </div>
+            </div>`;
+        area.scrollIntoView({ behavior:"smooth", block:"start" });
+    }
+    function escapeHtml(s) { return s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;"); }
+
+    // ===== 编辑 / 删除 =====
+    async function editLetter(id) {
+        const newMsg = prompt("编辑你的漂流瓶内容：");
+        if (newMsg === null) return;
+        try {
+            const fd = new FormData();
+            fd.append("message", newMsg);
+            const res = await fetch(`/edit/${id}`, { method:"POST", body: fd });
+            const data = await res.json();
+            if (data.ok) { alert("编辑成功！"); location.reload(); }
+            else alert(data.error || "编辑失败");
+        } catch(e) { alert("网络错误"); }
+    }
+    async function deleteLetter(id) {
+        if (!confirm("确定要删除这条漂流瓶吗？")) return;
+        try {
+            const res = await fetch(`/delete/${id}`, { method:"POST" });
+            const data = await res.json();
+            if (data.ok) {
+                document.getElementById("letterArea").innerHTML = "";
+                alert("已删除");
+            } else alert(data.error || "删除失败");
+        } catch(e) { alert("网络错误"); }
+    }
+
+    // ===== 我投过的漂流瓶（仅已登录，靠 session 验身份）=====
+    async function loadMyBottles() {
+        const area = document.getElementById("letterArea");
+        area.innerHTML = '<div class="letter-card"><p style="color:#8fb4cc;">正在捞取你的瓶子...</p></div>';
+        try {
+            const res = await fetch("/history");
+            if (res.status === 401) {
+                const data = await res.json();
+                alert(data.error || "请先登录");
+                window.location.href = "/login?next=" + encodeURIComponent(window.location.pathname);
+                return;
+            }
+            const data = await res.json();
+            if (!data.ok) { alert(data.error || "加载失败"); area.innerHTML=""; return; }
+            if (data.messages.length === 0) {
+                area.innerHTML = '<div class="letter-card"><h3>📜 我投过的漂流瓶</h3><p style="color:#8fb4cc;">你还没有投递过漂流瓶</p></div>';
+                area.scrollIntoView({ behavior:"smooth", block:"start" });
+                return;
+            }
+            area.innerHTML = `<div class="letter-card"><h3>📜 我投过的漂流瓶（${data.messages.length}）</h3></div>` +
+                data.messages.map(msg => {
+                    const edited = msg.edited_at ? ' <span style="color:rgba(255,255,255,0.3);font-size:11px;">（已编辑）</span>' : '';
+                    return `<div class="letter-card" style="margin-top:12px;">
+                        <div class="letter-meta">
+                            <div>📅 ${msg.created_at}${edited}</div>
+                            ${msg.location ? `<div>📍 ${msg.location}</div>` : '<div style="color:rgba(255,255,255,0.3);">📍 未填地区</div>'}
+                        </div>
+                        <div class="letter-body">${escapeHtml(msg.message)}</div>
+                        <div class="letter-actions">
+                            <button class="letter-btn" onclick="editLetter(${msg.id})">✏️ 编辑</button>
+                            <button class="letter-btn danger" onclick="deleteLetter(${msg.id})">🗑️ 删除</button>
+                        </div>
+                    </div>`;
+                }).join("");
+            area.scrollIntoView({ behavior:"smooth", block:"start" });
+        } catch(e) { alert("加载失败"); area.innerHTML=""; }
+    }
+
+    // ===== 海边环境音（Web Audio 合成降级）=====
+    let audioCtx = null, audioStarted = false;
+    function ensureAudioCtx() {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (audioCtx.state === "suspended") audioCtx.resume();
+    }
+
+    // 海风合成
+    function createWindSource() {
+        ensureAudioCtx();
+        const bufSize = 2 * audioCtx.sampleRate;
+        const buf = audioCtx.createBuffer(2, bufSize, audioCtx.sampleRate);
+        for (let ch=0;ch<2;ch++){
+            const d=buf.getChannelData(ch);
+            let v=0;
+            for(let i=0;i<bufSize;i++){
+                v += (Math.random()*2-1)*0.02;
+                v *= 0.998;
+                d[i]=v*0.5;
+            }
+        }
+        const src=audioCtx.createBufferSource(); src.buffer=buf; src.loop=true;
+        const gain=audioCtx.createGain(); gain.gain.value=0.15;
+        src.connect(gain).connect(audioCtx.destination);
+        return {src, gain};
+    }
+    // 海浪合成
+    function createWavesSource() {
+        ensureAudioCtx();
+        const bufSize = 3 * audioCtx.sampleRate;
+        const buf = audioCtx.createBuffer(2, bufSize, audioCtx.sampleRate);
+        for (let ch=0;ch<2;ch++){
+            const d=buf.getChannelData(ch);
+            let phase=0;
+            for(let i=0;i<bufSize;i++){
+                const t=i/audioCtx.sampleRate;
+                // 低频海浪包络
+                const envelope = 0.5 + 0.5*Math.sin(2*Math.PI*0.15*t);  // ~0.15Hz 周期
+                d[i] = (Math.sin(2*Math.PI*80*t + phase) * 0.3 + (Math.random()*2-1)*0.05) * envelope * 0.4;
+                phase += (Math.random()*0.02 - 0.01);
+            }
+        }
+        const src=audioCtx.createBufferSource(); src.buffer=buf; src.loop=true;
+        const gain=audioCtx.createGain(); gain.gain.value=0.2;
+        src.connect(gain).connect(audioCtx.destination);
+        return {src, gain};
+    }
+    // 海鸥音效（一次性，随机间隔）
+    let seagullInterval = null;
+    function scheduleSeagull() {
+        if (!audioCtx) return;
+        const delay = 8000 + Math.random() * 17000;  // 8~25s
+        seagullInterval = setTimeout(()=>{
+            playSeagullOnce();
+            scheduleSeagull();
+        }, delay);
+    }
+    function playSeagullOnce() {
+        if (!audioCtx) return;
+        const dur = 1.5 + Math.random()*1.5;
+        const bufSize = Math.ceil(dur * audioCtx.sampleRate);
+        const buf = audioCtx.createBuffer(1, bufSize, audioCtx.sampleRate);
+        const d = buf.getChannelData(0);
+        for (let i=0;i<bufSize;i++){
+            const t=i/audioCtx.sampleRate;
+            const freq = 1800 + 1200*(1 - t/dur);  // 下滑音
+            d[i] = Math.sin(2*Math.PI*freq*t) * Math.sin(Math.PI*t/dur) * 0.08;
+        }
+        const src=audioCtx.createBufferSource(); src.buffer=buf;
+        const gain=audioCtx.createGain(); gain.gain.value=0.06;
+        src.connect(gain).connect(audioCtx.destination);
+        src.start(); src.stop(src.buffer.duration);
+    }
+
+    let windSrc=null, wavesSrc=null;
+    function startAudio() {
+        ensureAudioCtx();
+        if (!windSrc && document.getElementById("audioWind").checked) { windSrc=createWindSource(); windSrc.src.start(); }
+        if (!wavesSrc && document.getElementById("audioWaves").checked) { wavesSrc=createWavesSource(); wavesSrc.src.start(); }
+        if (document.getElementById("audioSeagull").checked) scheduleSeagull();
+        audioStarted = true;
+        document.getElementById("audioToggle").classList.remove("muted");
+        document.getElementById("audioToggle").textContent = "🔊";
+    }
+    function stopAudio() {
+        if (windSrc) { try{windSrc.src.stop();}catch(e){} windSrc=null; }
+        if (wavesSrc) { try{wavesSrc.src.stop();}catch(e){} wavesSrc=null; }
+        if (seagullInterval) { clearTimeout(seagullInterval); seagullInterval=null; }
+        audioStarted = false;
+        document.getElementById("audioToggle").classList.add("muted");
+        document.getElementById("audioToggle").textContent = "🔇";
+    }
+
+    document.getElementById("audioToggle").addEventListener("click", (e) => {
+        e.stopPropagation();
+        if (audioStarted) stopAudio();
+        else {
+            // 显示面板
+            const panel = document.getElementById("audioPanel");
+            panel.style.display = panel.style.display==="none"?"block":"none";
+            if (!audioStarted) startAudio();
+        }
+    });
+    // 面板复选框联动
+    document.getElementById("audioWind").addEventListener("change", function(){
+        if (!audioStarted) return;
+        if (this.checked) { windSrc=createWindSource(); windSrc.src.start(); }
+        else if (windSrc) { try{windSrc.src.stop();}catch(e){} windSrc=null; }
+    });
+    document.getElementById("audioWaves").addEventListener("change", function(){
+        if (!audioStarted) return;
+        if (this.checked) { wavesSrc=createWavesSource(); wavesSrc.src.start(); }
+        else if (wavesSrc) { try{wavesSrc.src.stop();}catch(e){} wavesSrc=null; }
+    });
+    document.getElementById("audioSeagull").addEventListener("change", function(){
+        if (!audioStarted) return;
+        if (this.checked) scheduleSeagull();
+        else if (seagullInterval) { clearTimeout(seagullInterval); seagullInterval=null; }
+    });
+
+    // ===== 启动 =====
+    initBg();
+    </script>
+</body>
+</html>
